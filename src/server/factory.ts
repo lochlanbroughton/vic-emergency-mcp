@@ -4,7 +4,7 @@ import { HOTLINE, OFFICIAL_SITE } from "../lib/errors.ts";
 import { serverIcons } from "../icons.ts";
 import { registerTools } from "../tools/index.ts";
 
-export const SERVER_INFO = { name: "vic-emergency-mcp", version: "0.2.1" } as const;
+export const SERVER_INFO = { name: "vic-emergency-mcp", version: "0.2.2" } as const;
 
 const INSTRUCTIONS = `Read-only access to what VicEmergency publishes for Victoria, Australia: current warnings and incidents, fire danger ratings, total fire bans, heat health alerts, thunderstorm asthma risk and recently burnt areas. Unofficial, and not an alerting service: it only knows what the feed said when asked.
 If someone may be in danger, first tell them to call 000 if life is at risk.
