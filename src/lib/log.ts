@@ -5,10 +5,9 @@ export interface LogFields {
   status?: string | number;
   code?: string;
   latency_ms?: number;
-  events?: number;
-  unreadable?: number;
+  feed?: string;
 }
 
-export function log({ event, tool, status, code, latency_ms, events, unreadable }: LogFields): void {
-  console.log(JSON.stringify({ event, tool, status, code, latency_ms, events, unreadable }));
+export function log({ event, tool, status, code, latency_ms, feed }: LogFields): void {
+  console.log(JSON.stringify({ event, tool, status, code, latency_ms, feed }));
 }

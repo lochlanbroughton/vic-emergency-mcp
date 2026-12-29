@@ -7,10 +7,11 @@
  */
 import { clean, decodeEntities, htmlToText } from "../lib/html.ts";
 import { OFFICIAL_SITE } from "../lib/errors.ts";
+import { parseForecasts, type Forecast } from "./conditions.ts";
 import { readGeometry, type Shapes } from "./geo.ts";
 
 export type Kind = "warning" | "incident" | "other";
-export type Level = "emergency_warning" | "watch_and_act" | "weather_warning" | "advice" | "community_information" | "unknown";
+export type Level = "emergency_warning" | "evacuation" | "watch_and_act" | "weather_warning" | "advice" | "community_information" | "unknown";
 
 export interface FeedEvent {
   id: string;
@@ -27,6 +28,9 @@ export interface FeedEvent {
   location: string | null;
   source: string | null;
   size: string | null;
+  vehicles: number | null;
+  /** Where the incidents behind a warning are. */
+  relatedIncidents: string[];
   statewide: boolean;
   created: string | null;
   updated: string | null;
@@ -43,8 +47,10 @@ export interface ParsedFeed {
   unreadable: number;
   /** When the feed says it was last updated. */
   publishedAt: number | null;
-  /** Site-wide notices. Their format is unknown, so only the number is reported. */
-  notices: number;
+  /** Messages shown across the top of the VicEmergency site. */
+  notices: { title: string | null; message: string }[];
+  /** Fire danger, fire bans, heat and asthma by district. Empty when missing. */
+  forecasts: Forecast[];
 }
 
 /** `contact` is left out on purpose: it holds the email address of the person who issued the warning. */
@@ -73,6 +79,10 @@ const LEVELS: Record<string, Level> = {
   "watch and act": "watch_and_act",
   "watch & act": "watch_and_act",
   advice: "advice",
+  "evacuate now": "evacuation",
+  "evacuate immediately": "evacuation",
+  "recommendation to evacuate": "evacuation",
+  "prepare to evacuate": "evacuation",
   "community update": "community_information",
   "community information": "community_information",
 };
@@ -135,6 +145,13 @@ function readFeature(feature: any): Omit<FeedEvent, "id"> & { rawId: string | nu
   const body = p.get("webbody") ?? p.get("body");
   const html = typeof body === "string" ? htmlToText(body) : "";
   const plain = str(p, "text", "description");
+  const action = str(p, "action");
+  const resources = Number(p.get("resources") ?? NaN);
+  const related = p.get("incidentfeatures");
+  const relatedIncidents = (Array.isArray(related) ? related : []).flatMap((r) => {
+    const place = r?.properties && typeof r.properties === "object" ? str(lowerKeys(r.properties), "location") : null;
+    return place ? [place] : [];
+  });
   const headline = str(p, "webHeadline");
   const updatedRaw = str(p, "updated", "lastUpdated", "created");
   const rawId = str(p, "id", "sourceId") ?? (typeof feature.id === "string" || typeof feature.id === "number" ? String(feature.id) : null);
@@ -142,16 +159,19 @@ function readFeature(feature: any): Omit<FeedEvent, "id"> & { rawId: string | nu
     rawId,
     kind,
     feedType,
-    level: isWarning ? (level ?? "unknown") : null,
+    // A warning can keep its usual level while its action tells people to evacuate.
+    level: isWarning ? (levelOf(action) === "evacuation" ? "evacuation" : (level ?? "unknown")) : null,
     title: titleOf(),
     headline,
     category,
     subcategory,
     status,
-    action: str(p, "action"),
+    action,
     location,
     source: str(p, "sourceOrg"),
     size: str(p, "sizeFmt", "size"),
+    vehicles: Number.isFinite(resources) ? resources : null,
+    relatedIncidents,
     statewide: /^(y|yes|true)$/i.test(String(p.get("statewide") ?? "")),
     created: isoTime(str(p, "created")),
     updated: isoTime(updatedRaw),
@@ -161,7 +181,9 @@ function readFeature(feature: any): Omit<FeedEvent, "id"> & { rawId: string | nu
     url:
       str(p, "sourceFeed") === "cop-cap" && rawId && /^\d+$/.test(rawId)
         ? `${OFFICIAL_SITE}#!/warning/${rawId}/moreinfo`
-        : officialUrl(str(p, "url", "link")),
+        : kind === "incident" && !str(p, "url", "link") && rawId && /^[\w:.-]+$/.test(rawId)
+          ? `${OFFICIAL_SITE}#!/incident/${rawId}`
+          : officialUrl(str(p, "url", "link")),
     shapes: readGeometry(feature.geometry),
   };
 }
@@ -185,9 +207,18 @@ export function parseFeed(doc: unknown): ParsedFeed {
     }
   }
   if (features.length > 0 && events.length === 0) throw new Error("no readable features");
-  const top = (doc as { properties?: { lastUpdated?: unknown; notices?: unknown } }).properties;
+  const top = (doc as { properties?: { lastUpdated?: unknown; notices?: unknown; conditions?: unknown } }).properties;
   const published = isoTime(typeof top?.lastUpdated === "string" ? top.lastUpdated : null);
-  return { events, unreadable, publishedAt: published ? Date.parse(published) : null, notices: Array.isArray(top?.notices) ? top.notices.length : 0 };
+  return { events, unreadable, publishedAt: published ? Date.parse(published) : null, notices: readNotices(top?.notices), forecasts: parseForecasts(top?.conditions) };
+}
+
+function readNotices(v: unknown): ParsedFeed["notices"] {
+  if (!Array.isArray(v)) return [];
+  return v.map((n) => {
+    const p = n && typeof n === "object" ? lowerKeys(n) : new Map<string, unknown>();
+    const message = p.get("message");
+    return { title: str(p, "title"), message: (typeof message === "string" && htmlToText(message)) || `A notice that could not be read. See ${OFFICIAL_SITE}.` };
+  });
 }
 
 function hash(s: string): string {

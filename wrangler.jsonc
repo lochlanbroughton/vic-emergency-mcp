@@ -11,7 +11,7 @@
   // generous; the shared cache is what protects VicEmergency. namespace_id must be unique in the account.
   "ratelimits": [{ "name": "MCP_RATE_LIMITER", "namespace_id": "1301", "simple": { "limit": 600, "period": 60 } }],
   "vars": {
-    "FEED_URL": "https://www.emergency.vic.gov.au/public/events-geojson.json",
+    "FEED_BASE_URL": "https://www.emergency.vic.gov.au/public/",
     "ALLOWED_ORIGINS": ""
   }
 }

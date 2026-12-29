@@ -18,9 +18,9 @@ const errorOf = (r: any) => JSON.parse(r.content[0].text).error;
 afterEach(() => vi.restoreAllMocks());
 
 describe("vic_emergency_search", () => {
-  it("lists both tools as read-only", async () => {
+  it("lists the tools as read-only", async () => {
     const { tools } = await rpc(setup().store, "tools/list");
-    expect(tools.map((t: any) => t.name)).toEqual(["vic_emergency_search", "vic_emergency_event_get"]);
+    expect(tools.map((t: any) => t.name)).toEqual(["vic_emergency_search", "vic_emergency_event_get", "vic_emergency_district_conditions", "vic_emergency_burnt_areas"]);
     for (const t of tools) expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
   });
 
@@ -92,10 +92,13 @@ describe("vic_emergency_search", () => {
   });
 
   it("says when entries were unreadable or the feed looks frozen", async () => {
-    const doc = { ...collection(null, incident(1, point(145, -37))), properties: { lastUpdated: "2026-01-09T00:00:00.000Z", notices: [{}] } };
+    const doc = { ...collection(null, incident(1, point(145, -37))), properties: { lastUpdated: "2026-01-09T00:00:00.000Z", notices: [{ title: "Notice", message: "<b>Phones are down</b>" }, 7] } };
     const r = await setup(doc).search();
     expect(r.structuredContent.data.feed_updated_local).toContain("11:00");
-    expect(r.structuredContent.notes.join()).toContain("1 site-wide notice ");
+    expect(r.structuredContent.official_notices).toEqual([
+      { title: "Notice", message: "Phones are down" },
+      { title: null, message: expect.stringContaining("could not be read") },
+    ]);
     expect(r.structuredContent.notes.join()).toContain("could not be read");
     expect(r.structuredContent.notes.join()).toContain("may have stopped updating");
   });

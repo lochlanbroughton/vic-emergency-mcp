@@ -17,7 +17,6 @@ export interface DataInfo {
   publishedAt: number | null;
   stale: boolean;
   unreadable: number;
-  notices: number;
 }
 
 /** Far above any normal day, but keeps the reply readable in a statewide disaster. */
@@ -37,7 +36,7 @@ const localFormat = new Intl.DateTimeFormat("en-AU", {
 });
 const local = (t: number) => localFormat.format(t);
 
-function dataBlock(d: DataInfo) {
+export function dataBlock(d: DataInfo) {
   return {
     status: d.stale ? ("stale" as const) : ("current" as const),
     retrieved_at: new Date(d.retrievedAt).toISOString(),
@@ -50,7 +49,7 @@ function dataBlock(d: DataInfo) {
   };
 }
 
-function dataNotes(d: DataInfo): string[] {
+export function dataNotes(d: DataInfo): string[] {
   const notes: string[] = [];
   if (d.stale)
     notes.push(`STALE: the feed could not be refreshed. This copy is from ${local(d.retrievedAt)}; newer warnings may exist. Tell the user, and send them to ${OFFICIAL_SITE}.`);
@@ -58,7 +57,6 @@ function dataNotes(d: DataInfo): string[] {
   else if (d.retrievedAt - d.publishedAt > FROZEN_MS)
     notes.push(`The feed itself says it last changed at ${local(d.publishedAt)}, so it may have stopped updating. Tell the user to check ${OFFICIAL_SITE}.`);
   if (d.unreadable > 0) notes.push(`${d.unreadable} feed ${d.unreadable === 1 ? "entry" : "entries"} could not be read and may include warnings. Tell the user this list may be incomplete.`);
-  if (d.notices > 0) notes.push(`The feed also carries ${d.notices} site-wide ${d.notices === 1 ? "notice" : "notices"} not shown here. See ${OFFICIAL_SITE}.`);
   return notes;
 }
 
@@ -88,13 +86,13 @@ const warningSummary = (e: FeedEvent, where: { km: number; inside: boolean } | n
   place_is_inside_warning_area: where ? where.inside : null,
 });
 
-const incidentSummary = (e: FeedEvent, where: { km: number; inside: boolean } | null) => ({ ...summary(e, where), type: e.feedType, size: e.size });
+const incidentSummary = (e: FeedEvent, where: { km: number; inside: boolean } | null) => ({ ...summary(e, where), type: e.feedType, size: e.size, vehicles: e.vehicles });
 
 export type WarningSummary = ReturnType<typeof warningSummary>;
 export type IncidentSummary = ReturnType<typeof incidentSummary>;
 
 // A level we don't recognise sorts high, so it gets noticed.
-const RANK: Record<Level, number> = { emergency_warning: 0, unknown: 1, watch_and_act: 2, weather_warning: 3, advice: 4, community_information: 5 };
+const RANK: Record<Level, number> = { evacuation: 0, emergency_warning: 1, unknown: 2, watch_and_act: 3, weather_warning: 4, advice: 5, community_information: 6 };
 
 /** On a bad day hundreds of fallen trees could push a fire off the end of the list, so fires go first and finished jobs last. */
 function incidentRank(e: FeedEvent): number {
@@ -138,6 +136,7 @@ export function search(feed: ParsedFeed, data: DataInfo, q: SearchParams) {
   return {
     data: dataBlock(data),
     scope: place ? { type: "near_place" as const, ...place, radius_km: q.radius_km } : { type: "statewide" as const },
+    official_notices: feed.notices,
     warning_count: warnings.length,
     warnings: warnings.slice(0, MAX_WARNINGS).map((h) => warningSummary(h.e, h.where)),
     incident_count: incidents.length,
@@ -166,6 +165,8 @@ export function detail(feed: ParsedFeed, data: DataInfo, id: string) {
       level: e.level,
       action: e.action,
       size: e.size,
+      vehicles: e.vehicles,
+      related_incident_locations: e.relatedIncidents,
       created: e.created ? local(Date.parse(e.created)) : null,
       official_text: truncated ? e.text!.slice(0, MAX_TEXT) : e.text,
       cap: e.cap,

@@ -3,7 +3,7 @@ export type ErrorCode = "FEED_UNAVAILABLE" | "NOT_FOUND" | "BAD_PARAMS" | "INTER
 export const OFFICIAL_SITE = "https://www.emergency.vic.gov.au/respond/";
 export const HOTLINE = "1800 226 226";
 
-const CHECK_OFFICIAL = `Tell the user you could not check, that this does NOT mean there are no warnings, and to look at ${OFFICIAL_SITE} or call the VicEmergency Hotline on ${HOTLINE} (000 if life is at risk).`;
+const CHECK_OFFICIAL = `Tell the user you could not check, that this does NOT mean there are no warnings or fire bans, and to look at ${OFFICIAL_SITE} or call the VicEmergency Hotline on ${HOTLINE} (000 if life is at risk).`;
 
 const FIX: Record<ErrorCode, string> = {
   FEED_UNAVAILABLE: CHECK_OFFICIAL,

@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../env.ts";
 import { FeedStore, type FeedApi } from "./store.ts";
+import type { BurntAreaParams } from "./burnt.ts";
+import type { ConditionsParams } from "./conditions.ts";
 import type { SearchParams } from "./query.ts";
 
 /** The single shared FeedStore. It lives in memory only: nothing about users or their searches is stored. */
@@ -9,7 +11,7 @@ export class FeedCache extends DurableObject<Env> implements FeedApi {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.store = new FeedStore(env.FEED_URL);
+    this.store = new FeedStore(env.FEED_BASE_URL);
   }
 
   search(params: SearchParams) {
@@ -18,6 +20,14 @@ export class FeedCache extends DurableObject<Env> implements FeedApi {
 
   detail(id: string) {
     return this.store.detail(id);
+  }
+
+  conditions(params: ConditionsParams) {
+    return this.store.conditions(params);
+  }
+
+  burntAreas(params: BurntAreaParams) {
+    return this.store.burntAreas(params);
   }
 }
 

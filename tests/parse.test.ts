@@ -63,7 +63,8 @@ describe("parseFeed", () => {
     ["WATCH AND ACT", "watch_and_act"],
     ["Advice", "advice"],
     ["Community Update", "community_information"],
-    ["Evacuate Now", "unknown"],
+    ["Evacuate Now", "evacuation"],
+    ["Something New", "unknown"],
   ])("reads the level %s", (published, level) => {
     expect(one(warning(1, published, point(145, -37)))).toMatchObject({ kind: "warning", level, category: published });
   });
@@ -94,6 +95,16 @@ describe("parseFeed", () => {
     expect(one(incident(1, null, { sourceTitle: "Undefined", category2: "Tree Down" })).title).toBe("Tree Down, Testville");
     expect(one(incident(1, null, { sourceTitle: "", category2: "Bushfire" })).title).toBe("Bushfire, Testville");
     expect(one(incident(1, null, { sourceTitle: "North East", category2: "Total Fire Ban", location: "North East, Mallee" })).title).toBe("Total Fire Ban, North East, Mallee");
+  });
+
+  it("ranks a warning as an evacuation when its action says so", () => {
+    expect(one(warning(1, "Watch and Act", null, { action: "Prepare to Evacuate" }))).toMatchObject({ level: "evacuation", category: "Watch and Act" });
+  });
+
+  it("links to an incident's own page, and reads its vehicles", () => {
+    const e = one(incident("ESTA:1", null, { resources: 3 }));
+    expect(e).toMatchObject({ url: "https://www.emergency.vic.gov.au/respond/#!/incident/ESTA:1", vehicles: 3 });
+    expect(one(incident(1, null, { resources: null })).vehicles).toBeNull();
   });
 
   it("leaves out the issuing officer's contact details", () => {
