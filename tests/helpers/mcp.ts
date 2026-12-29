@@ -4,7 +4,7 @@ import { buildServer } from "../../src/server/factory.ts";
 
 /** Sends one JSON-RPC request through the real MCP HTTP handler, in process. */
 export async function rpc(feed: FeedApi, method: string, params: Record<string, unknown> = {}): Promise<any> {
-  const res = await createMcpHandler(() => buildServer(feed)).fetch(
+  const res = await createMcpHandler(() => buildServer(feed, "https://x.test")).fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
