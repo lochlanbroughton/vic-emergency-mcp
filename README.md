@@ -6,6 +6,19 @@ An unofficial MCP server for current [VicEmergency](https://www.emergency.vic.go
 >
 > This project is not affiliated with or endorsed by VicEmergency or Emergency Management Victoria.
 
+## Connect
+
+The server is at:
+
+```
+https://vic-emergency.loch.land/mcp
+```
+
+- **Claude:** in Settings, open Connectors, choose "Add custom connector" and paste the address. There is no login.
+- **Claude Code:** `claude mcp add --transport http vic-emergency https://vic-emergency.loch.land/mcp`
+
+Then ask something like "Any warnings near Ballarat?" or "Is there a fire ban in Bendigo tomorrow?"
+
 ## Tools
 
 | Tool | What it does |
