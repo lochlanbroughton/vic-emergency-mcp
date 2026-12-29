@@ -2,7 +2,7 @@
 import { createMcpHandler } from "agents/mcp/server";
 import type { Env } from "./env.ts";
 import { feedFor } from "./feed/FeedCache.ts";
-import { HOTLINE, OFFICIAL_SITE } from "./lib/errors.ts";
+import { DATA_NOTICE, DATA_SOURCE, HOTLINE, OFFICIAL_SITE } from "./lib/errors.ts";
 import { ICON_LINKS, iconResponse } from "./icons.ts";
 import { buildServer, SERVER_INFO } from "./server/factory.ts";
 
@@ -11,6 +11,8 @@ Connect an MCP client to /mcp on this host.
 
 This is not an alerting service, and it is not run or endorsed by VicEmergency.
 Life at risk: call 000. Official warnings: ${OFFICIAL_SITE} or ${HOTLINE}.
+
+Data source: ${DATA_SOURCE}. Emergency Management Victoria's data notice: ${DATA_NOTICE}
 `;
 
 const HOME = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${SERVER_INFO.name}</title>${ICON_LINKS}</head><body><pre style="white-space:pre-wrap">${ABOUT}</pre></body></html>`;

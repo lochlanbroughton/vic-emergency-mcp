@@ -40,7 +40,7 @@ describe("vic_emergency_search", () => {
     expect(s.warnings.map((w: any) => w.id)).toEqual(["warning:2", "warning:4", "warning:1"]);
     expect(s.warnings[2]).toMatchObject({ distance_km: 0, place_is_inside_warning_area: true, updated: expect.stringContaining("1:30") });
     expect(s.incidents.map((i: any) => i.id)).toEqual(["incident:6", "incident:5"]);
-    expect(s.data).toMatchObject({ status: "current", retrieved_at_local: expect.stringContaining("AEDT") });
+    expect(s.data).toMatchObject({ source: expect.stringContaining("State of Victoria, Australia"), data_notice: expect.stringContaining("emv.vic.gov.au"), status: "current", retrieved_at_local: expect.stringContaining("AEDT") });
     expect(s.notes.join()).toContain("level 'unknown'");
   });
 

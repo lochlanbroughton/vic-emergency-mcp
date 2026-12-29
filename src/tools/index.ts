@@ -12,7 +12,8 @@ const Data = z.object({
   retrieved_at_local: z.string().describe("Melbourne time. Always tell the user this"),
   age_seconds: z.number(),
   feed_updated_local: text.describe("When VicEmergency last updated the feed, in Melbourne time"),
-  source: z.string(),
+  source: z.string().describe("Credit this as the source"),
+  data_notice: z.string().describe("Emergency Management Victoria's notice about using its data"),
   official_site: z.string(),
   hotline: z.string(),
 });

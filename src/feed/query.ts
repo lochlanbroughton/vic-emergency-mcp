@@ -1,5 +1,5 @@
 /** Answers questions from one copy of the feed. Pure functions: no fetching and no clock. */
-import { HOTLINE, OFFICIAL_SITE, type Failure } from "../lib/errors.ts";
+import { DATA_NOTICE, DATA_SOURCE, HOTLINE, OFFICIAL_SITE, type Failure } from "../lib/errors.ts";
 import { locate } from "./geo.ts";
 import { FIRE_CONDITIONS, type FeedEvent, type Level, type ParsedFeed } from "./normalize.ts";
 
@@ -43,7 +43,8 @@ export function dataBlock(d: DataInfo) {
     retrieved_at_local: local(d.retrievedAt),
     age_seconds: Math.max(0, Math.round((d.now - d.retrievedAt) / 1000)),
     feed_updated_local: d.publishedAt === null ? null : local(d.publishedAt),
-    source: "VicEmergency (Emergency Management Victoria)",
+    source: DATA_SOURCE,
+    data_notice: DATA_NOTICE,
     official_site: OFFICIAL_SITE,
     hotline: HOTLINE,
   };
