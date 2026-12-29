@@ -48,6 +48,12 @@ One shared copy of the feed serves everyone, so VicEmergency gets at most one re
 
 The feed is the one behind the VicEmergency website. Its format is undocumented and may change. Warnings include the email address of the officer who issued them; the server leaves it out. The code licence (MIT) does not cover the data: check that you are allowed to use it before you run a public server.
 
+## Data credit
+
+Source: **State of Victoria, Australia**, through VicEmergency. See Emergency Management Victoria's [notice about using its emergency data](https://www.emv.vic.gov.au/responsibilities/victorias-warning-system/emergency-data).
+
+Some of it comes from other agencies, including the Country Fire Authority and the Bureau of Meteorology. Each event names the agency it came from.
+
 ## Develop
 
 ```bash
