@@ -184,6 +184,16 @@ describe("worker", () => {
     expect((await get("/admin")).status).toBe(404);
   });
 
+  it("serves the icon, links it from the home page and names it to MCP clients", async () => {
+    const start = async (path: string) => [...new Uint8Array(await (await get(path)).arrayBuffer())].slice(0, 4);
+    expect(await start("/favicon.ico")).toEqual([0, 0, 1, 0]);
+    expect(await start("/icon.png")).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect((await get("/favicon.svg")).headers.get("Content-Type")).toBe("image/svg+xml");
+    expect(await (await get("/")).text()).toContain('rel="icon" href="/favicon.ico"');
+    const { serverInfo } = await rpc(setup().store, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+    expect(serverInfo.icons[0]).toMatchObject({ src: "https://x.test/icon.png", mimeType: "image/png" });
+  });
+
   it("rate limits /mcp and says warnings weren't checked", async () => {
     const res = await get("/mcp", { method: "POST", body: "{}" }, false);
     expect(res.status).toBe(429);
