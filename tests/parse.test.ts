@@ -27,6 +27,12 @@ describe("geometry", () => {
     expect(locate(g, -36, 140).km).toBe(0);
   });
 
+  it("copes with the one-point rings found in the live feed", () => {
+    const g = readGeometry({ type: "GeometryCollection", geometries: [square(145, -37, 0.1), { type: "Polygon", coordinates: [[[149, -37], [149, -37]]] }] })!;
+    expect(locate(g, -37, 145).inside).toBe(true);
+    expect(locate(g, -37, 149)).toEqual({ km: 0, inside: false });
+  });
+
   it("refuses a geometry it can only partly read", () => {
     expect(readGeometry({ type: "GeometryCollection", geometries: [point(145, -37), { type: "Polygon", coordinates: "?" }] })).toBeNull();
     expect(readGeometry({ type: "Polygon", coordinates: [[[145, -37], [145, "x"], [146, -37]]] })).toBeNull();
@@ -40,6 +46,10 @@ describe("html", () => {
     const t = htmlToText('<h2>You are in danger</h2><p>Act&nbsp;now &amp; <a href="https://example.com/x">read more</a>.</p><ul><li>Go inside</li><li>Close doors</li></ul><script>bad()</script>');
     expect(t).toBe("You are in danger\n\nAct now & read more (https://example.com/x).\n\n- Go inside\n- Close doors");
   });
+  it("ignores source line breaks and > inside attributes", () => {
+    expect(htmlToText('<p>This <b>Watch and Act\n</b>is for <span data-x="{a > b}">Enfield</span>.</p>')).toBe("This Watch and Act is for Enfield.");
+    expect(htmlToText("Line one\nLine two")).toBe("Line one\nLine two");
+  });
   it("doesn't lose text after a bare < sign", () => {
     expect(htmlToText("Winds < 50 km/h &lt; now")).toBe("Winds < 50 km/h < now");
   });
@@ -52,6 +62,7 @@ describe("parseFeed", () => {
     ["Emergency Warning", "emergency_warning"],
     ["WATCH AND ACT", "watch_and_act"],
     ["Advice", "advice"],
+    ["Community Update", "community_information"],
     ["Evacuate Now", "unknown"],
   ])("reads the level %s", (published, level) => {
     expect(one(warning(1, published, point(145, -37)))).toMatchObject({ kind: "warning", level, category: published });
@@ -66,6 +77,28 @@ describe("parseFeed", () => {
     expect(one(incident(1, point(145, -37), { feedType: "new-thing", category1: "Watch and Act" })).kind).toBe("warning");
     expect(one(incident(1, point(145, -37), { feedType: "new-thing", cap: { event: "Flood" } })).kind).toBe("warning");
     expect(one(incident(1, point(145, -37), { feedType: "burn-area" })).kind).toBe("other");
+  });
+
+  it("treats Bureau of Meteorology warnings as warnings, though the feed calls them incidents", () => {
+    const e = one(incident("IDV1/a", point(145, -37), { category1: "Met", category2: "Weather", status: "Warning", sourceTitle: "Severe Weather Warning", webHeadline: "Damaging winds", url: "http://www.bom.gov.au/products/IDV1.shtml" }));
+    expect(e).toMatchObject({ kind: "warning", level: "weather_warning", title: "Severe Weather Warning", text: "Damaging winds", url: "https://www.bom.gov.au/products/IDV1.shtml" });
+  });
+
+  it("gives a warning a useful title and a link to its own page", () => {
+    const e = one(warning("44302", "Advice", point(145, -37), { sourceTitle: "Advice", sourceFeed: "cop-cap" }));
+    expect(e.title).toBe("Advice: Bushfire, Testville");
+    expect(e.url).toBe("https://www.emergency.vic.gov.au/respond/#!/warning/44302/moreinfo");
+  });
+
+  it("titles jobs and fire bans that arrive without a useful title", () => {
+    expect(one(incident(1, null, { sourceTitle: "Undefined", category2: "Tree Down" })).title).toBe("Tree Down, Testville");
+    expect(one(incident(1, null, { sourceTitle: "", category2: "Bushfire" })).title).toBe("Bushfire, Testville");
+    expect(one(incident(1, null, { sourceTitle: "North East", category2: "Total Fire Ban", location: "North East, Mallee" })).title).toBe("Total Fire Ban, North East, Mallee");
+  });
+
+  it("leaves out the issuing officer's contact details", () => {
+    const e = one(warning(1, "Advice", null, { cap: { event: "Bushfire", contact: "someone@example.com" } }));
+    expect(JSON.stringify(e)).not.toContain("someone@example.com");
   });
 
   it("counts what it can't read and rejects a document that isn't the feed", () => {

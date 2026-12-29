@@ -7,9 +7,9 @@ import { callTool, rpc } from "./helpers/mcp.ts";
 
 const HERE = { latitude: -37, longitude: 145 };
 
-function setup(doc: unknown = collection(), headers: Record<string, string> = {}) {
-  const s = { now: T0, doc, headers, fail: null as null | (() => Promise<Response>) };
-  const fetchMock = vi.fn(async () => (s.fail ? s.fail() : new Response(JSON.stringify(s.doc), { headers: s.headers })));
+function setup(doc: unknown = collection()) {
+  const s = { now: T0, doc, fail: null as null | (() => Promise<Response>) };
+  const fetchMock = vi.fn(async () => (s.fail ? s.fail() : new Response(JSON.stringify(s.doc))));
   const store = new FeedStore("https://feed.test/", fetchMock as never, () => s.now);
   return { s, store, fetchMock, search: async (args = {}) => callTool(store, "vic_emergency_search", args) };
 }
@@ -69,6 +69,21 @@ describe("vic_emergency_search", () => {
     expect(s.notes.join()).toMatch(/60 of 70 warnings[\s\S]*5 of 30 incidents/);
   });
 
+  it("doesn't let minor or finished jobs hide a fire or a total fire ban", async () => {
+    const trees = [...Array(40)].map((_, i) => incident(i, point(145, -37), { category1: "Tree Down", category2: "Tree Down" }));
+    const r = await setup(
+      collection(
+        ...trees,
+        incident("done", point(145, -37), { status: "Safe" }),
+        incident("fire", point(145.3, -37), { category2: "Bushfire" }),
+        incident("tfb", square(145, -37, 2), { category2: "Total Fire Ban", status: "TOTAL FIRE BAN IN FORCE" }),
+      ),
+    ).search({ ...HERE, max_incidents: 5 });
+    const s = r.structuredContent;
+    expect(s.incidents.slice(0, 3).map((i: any) => i.id)).toEqual(["incident:tfb", "incident:fire", "incident:0"]);
+    expect(s.incident_types).toEqual({ "Tree Down": 40, "Grass Fire": 1, Bushfire: 1, "Total Fire Ban": 1 });
+  });
+
   it("rejects half a coordinate pair and places outside Victoria", async () => {
     const { search } = setup();
     expect(errorOf(await search({ latitude: -37 })).code).toBe("BAD_PARAMS");
@@ -77,7 +92,10 @@ describe("vic_emergency_search", () => {
   });
 
   it("says when entries were unreadable or the feed looks frozen", async () => {
-    const r = await setup(collection(null, incident(1, point(145, -37))), { "Last-Modified": new Date(T0 - 3 * 3600_000).toUTCString() }).search();
+    const doc = { ...collection(null, incident(1, point(145, -37))), properties: { lastUpdated: "2026-01-09T00:00:00.000Z", notices: [{}] } };
+    const r = await setup(doc).search();
+    expect(r.structuredContent.data.feed_updated_local).toContain("11:00");
+    expect(r.structuredContent.notes.join()).toContain("1 site-wide notice ");
     expect(r.structuredContent.notes.join()).toContain("could not be read");
     expect(r.structuredContent.notes.join()).toContain("may have stopped updating");
   });

@@ -29,7 +29,8 @@ export function readGeometry(geometry: unknown): Shapes | null {
     if (!g || typeof g !== "object") return false;
     const addPolygon = (rings: unknown): boolean => {
       const read = list(rings)?.map(positions);
-      if (!read?.length || read.some((r) => r === null || r.length < 3)) return false;
+      // Rings of one or two points do occur in the live feed. They enclose nothing, but their distance still counts.
+      if (!read?.length || read.some((r) => r === null)) return false;
       out.polygons.push(read as Position[][]);
       return true;
     };

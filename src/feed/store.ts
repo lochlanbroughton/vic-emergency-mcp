@@ -21,7 +21,6 @@ export interface FeedApi {
 
 interface Snapshot extends ParsedFeed {
   retrievedAt: number;
-  lastModified: number | null;
 }
 
 export class FeedStore implements FeedApi {
@@ -69,8 +68,7 @@ export class FeedStore implements FeedApi {
       const text = await res.text();
       if (text.length > MAX_BYTES) throw new Error("TOO_LARGE");
       const parsed = parseFeed(JSON.parse(text));
-      const modified = Date.parse(res.headers.get("Last-Modified") ?? "");
-      this.snapshot = { ...parsed, retrievedAt: started, lastModified: Number.isNaN(modified) ? null : modified };
+      this.snapshot = { ...parsed, retrievedAt: started };
       this.failedAt = -Infinity;
       log({ event: "feed.ok", latency_ms: this.now() - started, events: parsed.events.length, unreadable: parsed.unreadable });
     } catch (e) {
@@ -82,6 +80,6 @@ export class FeedStore implements FeedApi {
 
   private info(s: Snapshot): DataInfo {
     const age = this.now() - s.retrievedAt;
-    return { now: this.now(), retrievedAt: s.retrievedAt, lastModified: s.lastModified, stale: age >= FRESH_MS, unreadable: s.unreadable };
+    return { now: this.now(), retrievedAt: s.retrievedAt, publishedAt: s.publishedAt, stale: age >= FRESH_MS, unreadable: s.unreadable, notices: s.notices };
   }
 }

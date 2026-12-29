@@ -11,7 +11,7 @@ const Data = z.object({
   retrieved_at: z.string(),
   retrieved_at_local: z.string().describe("Melbourne time. Always tell the user this"),
   age_seconds: z.number(),
-  feed_last_modified: text,
+  feed_updated_local: text.describe("When VicEmergency last updated the feed, in Melbourne time"),
   source: z.string(),
   official_site: z.string(),
   hotline: z.string(),
@@ -20,6 +20,7 @@ const Data = z.object({
 const Summary = z.object({
   id: z.string().describe("Pass to vic_emergency_event_get"),
   title: z.string(),
+  headline: text,
   category: text.describe("As published. For warnings, usually the official level"),
   subcategory: text,
   location: text,
@@ -31,7 +32,9 @@ const Summary = z.object({
   official_url: z.string(),
 });
 
-const Level = z.enum(["emergency_warning", "watch_and_act", "advice", "unknown"]);
+const Level = z
+  .enum(["emergency_warning", "watch_and_act", "weather_warning", "advice", "community_information", "unknown"])
+  .describe("The three official levels are emergency_warning, watch_and_act and advice. weather_warning: from the Bureau of Meteorology, which doesn't use those levels");
 const Notes = z.array(z.string()).describe("Caveats to pass on to the user");
 
 const SearchOutput = z.object({
@@ -48,7 +51,8 @@ const SearchOutput = z.object({
     )
     .describe("Most serious first, then nearest"),
   incident_count: z.number(),
-  incidents: z.array(Summary.extend({ type: text, size: text })).describe("Nearest first. Includes any other feed entries that aren't warnings, such as planned burns"),
+  incident_types: z.record(z.string(), z.number()).describe("Every matching incident counted by type, including any not listed"),
+  incidents: z.array(Summary.extend({ type: text, size: text })).describe("Total fire bans and extreme fire danger ratings first, then active fires, other active incidents, and finished ones; nearest first within each"),
   notes: Notes,
 });
 

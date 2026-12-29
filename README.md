@@ -10,7 +10,7 @@ An unofficial MCP server for current [VicEmergency](https://www.emergency.vic.go
 
 | Tool | What it does |
 | --- | --- |
-| `vic_emergency_search` | Warnings and incidents near a point (`latitude`, `longitude`, `radius_km`) or statewide. Warnings come most serious first, with the distance to the edge of the warning area and whether the point is inside it. |
+| `vic_emergency_search` | Warnings (including Bureau of Meteorology ones) and incidents near a point (`latitude`, `longitude`, `radius_km`) or statewide. Warnings come most serious first, with the distance to the edge of the warning area and whether the point is inside it. Incidents list total fire bans and active fires first. |
 | `vic_emergency_event_get` | One warning or incident in full, with the official wording. |
 
 There is no place-name lookup: the AI client supplies the coordinates.
@@ -30,7 +30,7 @@ These are deliberate. Keep them when changing the code.
 
 One shared copy of the feed serves everyone, so VicEmergency gets at most one request a minute however many people use the server. Searches are not stored, and coordinates are never logged.
 
-The feed is the one behind the VicEmergency website. Its format is undocumented and may change. The code licence (MIT) does not cover the data: check that you are allowed to use it before you run a public server.
+The feed is the one behind the VicEmergency website. Its format is undocumented and may change. Warnings include the email address of the officer who issued them; the server leaves it out. The code licence (MIT) does not cover the data: check that you are allowed to use it before you run a public server.
 
 ## Develop
 

@@ -1,7 +1,7 @@
 /** Answers questions from one copy of the feed. Pure functions: no fetching and no clock. */
 import { HOTLINE, OFFICIAL_SITE, type Failure } from "../lib/errors.ts";
 import { locate } from "./geo.ts";
-import type { FeedEvent, Level, ParsedFeed } from "./normalize.ts";
+import { FIRE_CONDITIONS, type FeedEvent, type Level, type ParsedFeed } from "./normalize.ts";
 
 export interface SearchParams {
   latitude?: number;
@@ -14,15 +14,16 @@ export interface SearchParams {
 export interface DataInfo {
   now: number;
   retrievedAt: number;
-  lastModified: number | null;
+  publishedAt: number | null;
   stale: boolean;
   unreadable: number;
+  notices: number;
 }
 
 /** Far above any normal day, but keeps the reply readable in a statewide disaster. */
 export const MAX_WARNINGS = 60;
 export const MAX_TEXT = 20_000;
-const FROZEN_MS = 60 * 60_000;
+const FROZEN_MS = 15 * 60_000;
 
 const localFormat = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Melbourne",
@@ -42,7 +43,7 @@ function dataBlock(d: DataInfo) {
     retrieved_at: new Date(d.retrievedAt).toISOString(),
     retrieved_at_local: local(d.retrievedAt),
     age_seconds: Math.max(0, Math.round((d.now - d.retrievedAt) / 1000)),
-    feed_last_modified: d.lastModified === null ? null : new Date(d.lastModified).toISOString(),
+    feed_updated_local: d.publishedAt === null ? null : local(d.publishedAt),
     source: "VicEmergency (Emergency Management Victoria)",
     official_site: OFFICIAL_SITE,
     hotline: HOTLINE,
@@ -53,9 +54,11 @@ function dataNotes(d: DataInfo): string[] {
   const notes: string[] = [];
   if (d.stale)
     notes.push(`STALE: the feed could not be refreshed. This copy is from ${local(d.retrievedAt)}; newer warnings may exist. Tell the user, and send them to ${OFFICIAL_SITE}.`);
-  if (d.lastModified !== null && d.retrievedAt - d.lastModified > FROZEN_MS)
-    notes.push(`The feed itself says it last changed at ${local(d.lastModified)}, so it may have stopped updating. Tell the user to check ${OFFICIAL_SITE}.`);
+  if (d.publishedAt === null) notes.push("The feed did not say when it was last updated.");
+  else if (d.retrievedAt - d.publishedAt > FROZEN_MS)
+    notes.push(`The feed itself says it last changed at ${local(d.publishedAt)}, so it may have stopped updating. Tell the user to check ${OFFICIAL_SITE}.`);
   if (d.unreadable > 0) notes.push(`${d.unreadable} feed ${d.unreadable === 1 ? "entry" : "entries"} could not be read and may include warnings. Tell the user this list may be incomplete.`);
+  if (d.notices > 0) notes.push(`The feed also carries ${d.notices} site-wide ${d.notices === 1 ? "notice" : "notices"} not shown here. See ${OFFICIAL_SITE}.`);
   return notes;
 }
 
@@ -65,6 +68,7 @@ function summary(e: FeedEvent, where: { km: number; inside: boolean } | null) {
   return {
     id: e.id,
     title: e.title,
+    headline: e.headline,
     category: e.category,
     subcategory: e.subcategory,
     location: e.location,
@@ -90,7 +94,23 @@ export type WarningSummary = ReturnType<typeof warningSummary>;
 export type IncidentSummary = ReturnType<typeof incidentSummary>;
 
 // A level we don't recognise sorts high, so it gets noticed.
-const RANK: Record<Level, number> = { emergency_warning: 0, unknown: 1, watch_and_act: 2, advice: 3 };
+const RANK: Record<Level, number> = { emergency_warning: 0, unknown: 1, watch_and_act: 2, weather_warning: 3, advice: 4, community_information: 5 };
+
+/** On a bad day hundreds of fallen trees could push a fire off the end of the list, so fires go first and finished jobs last. */
+function incidentRank(e: FeedEvent): number {
+  if (FIRE_CONDITIONS.test(e.subcategory ?? "")) return 0;
+  if (/^(complete|safe|patrolled)$/i.test(e.status ?? "")) return 3;
+  return e.category?.toLowerCase() === "fire" ? 1 : 2;
+}
+
+function countByType(events: FeedEvent[]): Record<string, number> {
+  const counts = new Map<string, number>();
+  for (const e of events) {
+    const k = e.subcategory ?? e.category ?? "Unspecified";
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return Object.fromEntries([...counts].sort((a, b) => b[1] - a[1]));
+}
 
 export function search(feed: ParsedFeed, data: DataInfo, q: SearchParams) {
   const place = q.latitude !== undefined && q.longitude !== undefined ? { latitude: q.latitude, longitude: q.longitude } : null;
@@ -102,7 +122,7 @@ export function search(feed: ParsedFeed, data: DataInfo, q: SearchParams) {
   }
   const byDistance = (a: (typeof hits)[number], b: (typeof hits)[number]) => (a.where?.km ?? -1) - (b.where?.km ?? -1);
   const warnings = hits.filter((h) => h.e.kind === "warning").sort((a, b) => RANK[a.e.level ?? "unknown"] - RANK[b.e.level ?? "unknown"] || byDistance(a, b));
-  const incidents = hits.filter((h) => h.e.kind !== "warning").sort((a, b) => byDistance(a, b) || (b.e.updated ?? "").localeCompare(a.e.updated ?? ""));
+  const incidents = hits.filter((h) => h.e.kind !== "warning").sort((a, b) => incidentRank(a.e) - incidentRank(b.e) || byDistance(a, b) || (b.e.updated ?? "").localeCompare(a.e.updated ?? ""));
 
   const scope = place ? `within ${q.radius_km} km of the given point` : "in Victoria";
   const notes = dataNotes(data);
@@ -112,8 +132,8 @@ export function search(feed: ParsedFeed, data: DataInfo, q: SearchParams) {
   if (warnings.length > MAX_WARNINGS) notes.push(`Only the first ${MAX_WARNINGS} of ${warnings.length} warnings are listed, most serious first. Search near a place to see the rest.`);
   const unplaced = place ? hits.filter((h) => h.where === null && !h.e.statewide).length : 0;
   if (unplaced) notes.push(`${unplaced} listed ${unplaced === 1 ? "event has" : "events have"} no readable location (distance_km is null) and may not be near the place.`);
-  if (warnings.some((h) => h.e.level === "unknown")) notes.push("A warning with level 'unknown' isn't one of the three standard levels; use its category and title as published.");
-  if (q.include_incidents && incidents.length > q.max_incidents) notes.push(`Only ${q.max_incidents} of ${incidents.length} incidents are listed.`);
+  if (warnings.some((h) => h.e.level === "unknown")) notes.push("A warning with level 'unknown' isn't one this server recognises; use its category and title as published.");
+  if (q.include_incidents && incidents.length > q.max_incidents) notes.push(`Only ${q.max_incidents} of ${incidents.length} incidents are listed: fires first, finished jobs last. incident_types counts them all.`);
 
   return {
     data: dataBlock(data),
@@ -121,6 +141,7 @@ export function search(feed: ParsedFeed, data: DataInfo, q: SearchParams) {
     warning_count: warnings.length,
     warnings: warnings.slice(0, MAX_WARNINGS).map((h) => warningSummary(h.e, h.where)),
     incident_count: incidents.length,
+    incident_types: countByType(incidents.map((h) => h.e)),
     incidents: q.include_incidents ? incidents.slice(0, q.max_incidents).map((h) => incidentSummary(h.e, h.where)) : [],
     notes,
   };

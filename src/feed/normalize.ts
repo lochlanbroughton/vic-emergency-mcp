@@ -1,5 +1,6 @@
 /**
- * Reads the VicEmergency GeoJSON. Its format isn't documented, so this is deliberately tolerant:
+ * Reads the VicEmergency GeoJSON. Its format isn't documented (what we know is from the live feed
+ * on 29 December 2026), so this is deliberately tolerant:
  * property names match in any case, unknown values are passed on as published, and nothing is
  * dropped quietly. A feature that can't be read is counted, and one without a usable location is
  * still reported.
@@ -9,7 +10,7 @@ import { OFFICIAL_SITE } from "../lib/errors.ts";
 import { readGeometry, type Shapes } from "./geo.ts";
 
 export type Kind = "warning" | "incident" | "other";
-export type Level = "emergency_warning" | "watch_and_act" | "advice" | "unknown";
+export type Level = "emergency_warning" | "watch_and_act" | "weather_warning" | "advice" | "community_information" | "unknown";
 
 export interface FeedEvent {
   id: string;
@@ -18,6 +19,7 @@ export interface FeedEvent {
   feedType: string | null;
   level: Level | null;
   title: string;
+  headline: string | null;
   category: string | null;
   subcategory: string | null;
   status: string | null;
@@ -39,7 +41,14 @@ export interface FeedEvent {
 export interface ParsedFeed {
   events: FeedEvent[];
   unreadable: number;
+  /** When the feed says it was last updated. */
+  publishedAt: number | null;
+  /** Site-wide notices. Their format is unknown, so only the number is reported. */
+  notices: number;
 }
+
+/** `contact` is left out on purpose: it holds the email address of the person who issued the warning. */
+const CAP_FIELDS = new Set(["category", "event", "urgency", "severity", "certainty", "responseType", "senderName", "onset", "effective", "expires"]);
 
 type Props = Map<string, unknown>;
 
@@ -57,11 +66,15 @@ function str(p: Props, ...keys: string[]): string | null {
   return null;
 }
 
+export const FIRE_CONDITIONS = /^(total fire ban|fire danger rating)$/i;
+
 const LEVELS: Record<string, Level> = {
   "emergency warning": "emergency_warning",
   "watch and act": "watch_and_act",
   "watch & act": "watch_and_act",
   advice: "advice",
+  "community update": "community_information",
+  "community information": "community_information",
 };
 
 const levelOf = (s: string | null): Level | null => (s ? (LEVELS[s.toLowerCase().replace(/[\s_-]+/g, " ").trim()] ?? null) : null);
@@ -73,12 +86,13 @@ export function isoTime(s: string | null): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
+/** Only links to Victorian Government and Bureau of Meteorology sites are passed on. */
 function officialUrl(s: string | null): string {
   if (!s) return OFFICIAL_SITE;
   try {
     const u = new URL(s, OFFICIAL_SITE);
     if (u.protocol === "http:") u.protocol = "https:";
-    if (u.protocol === "https:" && /(^|\.)emergency\.vic\.gov\.au$/.test(u.hostname)) return u.href;
+    if (u.protocol === "https:" && /\.(vic|bom)\.gov\.au$/.test(u.hostname)) return u.href;
   } catch {
     // Fall through to the main site.
   }
@@ -91,34 +105,49 @@ function readFeature(feature: any): Omit<FeedEvent, "id"> & { rawId: string | nu
   const feedType = str(p, "feedType");
   const category = str(p, "category1");
   const subcategory = str(p, "category2");
-  const title = str(p, "sourceTitle", "title", "name");
+  // State Emergency Service jobs arrive with the literal title "Undefined".
+  const publishedTitle = [str(p, "sourceTitle"), str(p, "name")].find((t) => t && !/^undefined$/i.test(t)) ?? null;
   const location = str(p, "location");
-  if (!feedType && !category && !title && !location) throw new Error("no recognisable properties");
+  if (!feedType && !category && !publishedTitle && !location) throw new Error("no recognisable properties");
 
   const capValue = p.get("cap");
   const cap: Record<string, string> = {};
   if (capValue && typeof capValue === "object" && !Array.isArray(capValue))
-    for (const [k, v] of Object.entries(capValue)) if (typeof v === "string" || typeof v === "number") cap[k] = clean(String(v));
+    for (const [k, v] of Object.entries(capValue)) if (CAP_FIELDS.has(k) && (typeof v === "string" || typeof v === "number")) cap[k] = clean(String(v));
 
-  const level = levelOf(category);
+  const status = str(p, "status");
+  // Bureau of Meteorology warnings arrive as incidents, with the category "Met" or the status "Warning".
+  const isWeather = /^met$/i.test(category ?? "") || /^warning$/i.test(status ?? "");
+  const level = levelOf(category) ?? (isWeather ? "weather_warning" : null);
   // Anything that looks like a warning is treated as one, even under a feed type not seen before.
-  const isWarning = feedType?.toLowerCase().includes("warning") || level !== null || Object.keys(cap).length > 0;
+  const isWarning = (feedType?.toLowerCase().includes("warning") ?? false) || level !== null || (typeof capValue === "object" && capValue !== null);
   const kind: Kind = isWarning ? "warning" : feedType?.toLowerCase() === "incident" ? "incident" : "other";
+
+  // Many published titles don't say what or where: a warning's is only its level, a fire ban's is one of its districts.
+  const titleOf = (): string => {
+    const isRating = FIRE_CONDITIONS.test(subcategory ?? "");
+    if (publishedTitle && !isRating && !(isWarning && levelOf(publishedTitle))) return publishedTitle;
+    const what = cap.event ?? subcategory ?? category ?? feedType ?? "Event";
+    const label = isWarning && publishedTitle ? `${publishedTitle}: ${what}` : what;
+    return location ? `${label}, ${location}` : label;
+  };
 
   const body = p.get("webbody") ?? p.get("body");
   const html = typeof body === "string" ? htmlToText(body) : "";
   const plain = str(p, "text", "description");
-  const updatedRaw = str(p, "updated", "lastUpdated");
+  const headline = str(p, "webHeadline");
+  const updatedRaw = str(p, "updated", "lastUpdated", "created");
   const rawId = str(p, "id", "sourceId") ?? (typeof feature.id === "string" || typeof feature.id === "number" ? String(feature.id) : null);
   return {
     rawId,
     kind,
     feedType,
     level: isWarning ? (level ?? "unknown") : null,
-    title: title ?? [subcategory ?? category, location].filter(Boolean).join(", "),
+    title: titleOf(),
+    headline,
     category,
     subcategory,
-    status: str(p, "status"),
+    status,
     action: str(p, "action"),
     location,
     source: str(p, "sourceOrg"),
@@ -127,9 +156,12 @@ function readFeature(feature: any): Omit<FeedEvent, "id"> & { rawId: string | nu
     created: isoTime(str(p, "created")),
     updated: isoTime(updatedRaw),
     updatedRaw,
-    text: html || plain,
+    text: html || plain || headline,
     cap: Object.keys(cap).length ? cap : null,
-    url: officialUrl(str(p, "url", "link")),
+    url:
+      str(p, "sourceFeed") === "cop-cap" && rawId && /^\d+$/.test(rawId)
+        ? `${OFFICIAL_SITE}#!/warning/${rawId}/moreinfo`
+        : officialUrl(str(p, "url", "link")),
     shapes: readGeometry(feature.geometry),
   };
 }
@@ -153,7 +185,9 @@ export function parseFeed(doc: unknown): ParsedFeed {
     }
   }
   if (features.length > 0 && events.length === 0) throw new Error("no readable features");
-  return { events, unreadable };
+  const top = (doc as { properties?: { lastUpdated?: unknown; notices?: unknown } }).properties;
+  const published = isoTime(typeof top?.lastUpdated === "string" ? top.lastUpdated : null);
+  return { events, unreadable, publishedAt: published ? Date.parse(published) : null, notices: Array.isArray(top?.notices) ? top.notices.length : 0 };
 }
 
 function hash(s: string): string {

@@ -13,7 +13,10 @@ export function decodeEntities(s: string): string {
 }
 
 export function htmlToText(html: string): string {
+  // Without tags it's already plain text, where line breaks mean something. In HTML they don't.
+  if (!/<[a-z][^>]*>/i.test(html)) return clean(decodeEntities(html));
   const text = html
+    .replace(/\s+/g, " ")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a\s*>/gi, (_m, a?: string, b?: string, label = "") => {
@@ -23,6 +26,8 @@ export function htmlToText(html: string): string {
     .replace(/<li\b[^>]*>/gi, "\n- ")
     .replace(/<\/(td|th)\s*>/gi, " | ")
     .replace(/<br\s*\/?>|<\/?(p|div|h[1-6]|ul|ol|table|tr|section|article|blockquote)\b[^>]*>/gi, "\n")
+    // Attributes can hold ">" inside quotes; the second pass catches tags with broken quotes.
+    .replace(/<\/?[a-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gi, "")
     .replace(/<\/?[a-z][^>]*>/gi, "");
   return clean(decodeEntities(text));
 }
