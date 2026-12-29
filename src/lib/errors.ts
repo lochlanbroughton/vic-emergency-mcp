@@ -1,9 +1,6 @@
 export type ErrorCode = "FEED_UNAVAILABLE" | "NOT_FOUND" | "BAD_PARAMS" | "INTERNAL";
 
 export const OFFICIAL_SITE = "https://www.emergency.vic.gov.au/respond/";
-/** The credit and link that Emergency Management Victoria's data notice asks for. */
-export const DATA_SOURCE = "State of Victoria, Australia (VicEmergency)";
-export const DATA_NOTICE = "https://www.emv.vic.gov.au/responsibilities/victorias-warning-system/emergency-data";
 export const HOTLINE = "1800 226 226";
 
 const CHECK_OFFICIAL = `Tell the user you could not check, that this does NOT mean there are no warnings or fire bans, and to look at ${OFFICIAL_SITE} or call the VicEmergency Hotline on ${HOTLINE} (000 if life is at risk).`;

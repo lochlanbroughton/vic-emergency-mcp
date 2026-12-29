@@ -52,7 +52,7 @@ The feed is the one behind the VicEmergency website. Its format is undocumented 
 
 Source: **State of Victoria, Australia**, through VicEmergency. See Emergency Management Victoria's [notice about using its emergency data](https://www.emv.vic.gov.au/responsibilities/victorias-warning-system/emergency-data).
 
-Some of it comes from other agencies, including the Country Fire Authority and the Bureau of Meteorology. Each event names the agency it came from. Every result credits the source, links to the notice and shows when the data was last received.
+Some of it comes from other agencies, including the Country Fire Authority and the Bureau of Meteorology. Each event names the agency it came from.
 
 ## Develop
 
