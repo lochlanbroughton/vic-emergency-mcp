@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vic-emergency-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "FEED_CACHE", "class_name": "FeedCache" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FeedCache"] }],
+  // Per IP. Hosted clients such as claude.ai send many people's requests from a few shared IPs, so this is
+  // generous; the shared cache is what protects VicEmergency. namespace_id must be unique in the account.
+  "ratelimits": [{ "name": "MCP_RATE_LIMITER", "namespace_id": "1301", "simple": { "limit": 600, "period": 60 } }],
+  "vars": {
+    "FEED_BASE_URL": "https://www.emergency.vic.gov.au/public/",
+    "ALLOWED_ORIGINS": ""
+  }
+}
